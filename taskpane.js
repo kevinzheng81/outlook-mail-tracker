@@ -17,6 +17,7 @@
  * v1.1：面板會直接顯示錯誤訊息，方便排查。
  * v1.2：每個追蹤項目可以輸入備註。
  * v1.3：每封信可以自訂提醒（不提醒／N 天後／指定日期）。
+ * v1.4：支援手機版 Outlook（iOS / Android）。手機上不支援的功能（開啟其他信件、加到行事曆）會自動隱藏。
  */
 (function () {
   "use strict";
@@ -30,6 +31,7 @@
   var NOTE_MAX = 200; // 備註字數上限（清單總容量有限）
 
   var state = { list: [], days: DEFAULT_DAYS, tab: "w", cur: null };
+  var IS_MOBILE = false; // 手機版 Outlook（iOS / Android）
 
   // ---------- 小工具 ----------
   function $(id) { return document.getElementById(id); }
@@ -419,13 +421,15 @@
         "</div>" +
         '<div class="editor-host"></div>' +
         '<div class="actions"></div>';
-      li.querySelector(".js-open").textContent = e.subj;
-      li.querySelector(".js-open").addEventListener("click", function () { openMail(e.id); });
+      var openBtn = li.querySelector(".js-open");
+      openBtn.textContent = e.subj;
+      if (IS_MOBILE) openBtn.disabled = true; // 手機版不支援從面板開啟其他信件
+      else openBtn.addEventListener("click", function () { openMail(e.id); });
       var acts = li.querySelector(".actions");
       if (e.st === "w") {
         acts.appendChild(btn("對方已回覆", "mini", function () { setStatus(e.id, "r").then(renderAll); }));
         acts.appendChild(btn("⏰ 改提醒", "mini", function () { reminderEditor(e, li.querySelector(".editor-host")); }));
-        if (dueAt(e) !== null) acts.appendChild(btn("📅 加到行事曆", "mini", function () { addCalendarReminder(e); }));
+        if (dueAt(e) !== null && !IS_MOBILE) acts.appendChild(btn("📅 加到行事曆", "mini", function () { addCalendarReminder(e); }));
       }
       if (e.st === "r") acts.appendChild(btn("再次等待", "mini", function () { setStatus(e.id, "w").then(renderAll); }));
       if (e.st !== "d") acts.appendChild(btn("✓ 完成", "mini", function () { setStatus(e.id, "d").then(renderAll); }));
@@ -496,7 +500,17 @@
     try { startApp(); } catch (e) { showFatal(e.message); }
   });
 
+  function detectMobile() {
+    var p = "";
+    try { p = (Office.context.diagnostics && Office.context.diagnostics.platform) || Office.context.platform || ""; }
+    catch (e) { /* 忽略 */ }
+    p = String(p).toLowerCase();
+    return p === "ios" || p === "android";
+  }
+
   function startApp() {
+    IS_MOBILE = detectMobile();
+    document.body.classList.toggle("mobile", IS_MOBILE);
     loadData();
     document.querySelectorAll(".tab").forEach(function (t) {
       t.addEventListener("click", function () {

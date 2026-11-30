@@ -2,7 +2,7 @@
 
 在 Outlook 裡把**收到或寄出的信**加入追蹤清單，顯示「等待回覆已經過幾天」，並在你設定的提醒日提醒你。
 
-適用：**新版 Outlook（Windows / Mac）**、**Outlook 網頁版**（outlook.office.com / outlook.live.com）、傳統版 Outlook 桌面版。
+適用：**新版 Outlook（Windows / Mac）**、**Outlook 網頁版**（outlook.office.com / outlook.live.com）、傳統版 Outlook 桌面版，以及**手機版 Outlook（iOS / Android，試用中）**。
 
 <img src="docs/preview-reminder.png" alt="追蹤面板預覽" width="320">
 
@@ -36,6 +36,15 @@
 - **方法 A：** 信件右上角按 **「…」** → **應用程式** → **信件追蹤**。
 - **方法 B（推薦，設定一次就好）：** 新版 Outlook 右上角 **⚙ 設定** → **郵件** → **自訂動作** → 在「訊息介面」的 **增益集** 勾選 **信件追蹤** → **儲存**。之後每封信右上角都會有追蹤圖示。
 - 面板打開後按右上角 **📌 圖釘** 釘住，切換信件時面板會一直開著（自動偵測回覆需要這樣）。
+
+### 4. 手機版 Outlook（iOS / Android，試用中）
+
+- 手機**不用另外安裝**：在電腦或網頁版裝好之後，用**同一個帳號**登入手機 Outlook 就會出現（可能要等幾分鐘，或把 App 關掉重開）。
+- 使用方式：在手機打開一封信 → 按信件右上角的 **「…」** → 找 **「信件追蹤」／「追蹤信件」** 圖示。
+- 只支援 **Microsoft 365 公司／學校帳號** 和 **Outlook.com／Hotmail 帳號**；在 Outlook App 裡登入的 Gmail 等其他信箱無法使用增益集。
+- 手機上可以：加入追蹤、看經過天數和提醒日、改提醒、寫備註、改狀態。
+- 手機上**不支援**（已自動隱藏）：從清單點主旨開啟其他信、📅 加到行事曆、釘選面板／自動偵測回覆。這些請在電腦上操作。
+- 追蹤清單和電腦上的是**同一份**，兩邊會同步。
 
 ---
 
@@ -97,9 +106,13 @@ Office 增益集只有在面板打開時才會執行，不能在背景跳通知�
 
 - 網站由 GitHub Pages 提供：`https://kevinzheng81.github.io/outlook-mail-tracker/`（Settings → Pages → main / root）。
 - 修改 `taskpane.js` / `taskpane.html` / `taskpane.css` 推上 `main` 後，**所有使用者**下次打開面板就會用新版，不用重新安裝。
-  - 改版時請把 `taskpane.html` 裡的 `?v=1.3` 版本號加一，避免舊版被快取。
+  - 改版時請把 `taskpane.html` 裡的 `?v=1.4` 版本號加一，避免舊版被快取。
 - 只有修改 `manifest.xml`（網址、按鈕名稱、權限）時，使用者才需要移除後重新安裝。
 - ⚠️ 這個 repo 若刪除、改名或改成 Private，所有人的增益集都會失效。
+- **還原到 v1.3（加入手機支援前的版本）：** `v1.3-stable` 分支保留了那個版本。
+  1. 在 GitHub 打開 `v1.3-stable` 分支，確認內容。
+  2. 把 `main` 還原成 `v1.3-stable` 的內容（或請 Claude 幫忙還原）。
+  3. 使用者的清單資料不受影響；若要拿掉手機按鈕，請重新安裝 `v1.3-stable` 分支裡的 `manifest.xml`。
 
 | 檔案 | 用途 |
 |---|---|

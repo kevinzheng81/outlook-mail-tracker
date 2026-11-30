@@ -81,3 +81,9 @@ button.ghost { border-style: dashed; color: var(--muted); }
 .remind-editor label { display: block; margin: 4px 0; font-size: 13px; }
 .remind-editor input[type=number] { width: 56px; font: inherit; padding: 1px 4px; }
 .remind-editor input[type=date] { font: inherit; padding: 1px 4px; }
+/* 手機版：按鈕放大方便手指點 */
+body.mobile { font-size: 15px; padding: 12px; }
+body.mobile button { font-size: 14px; padding: 8px 12px; min-height: 36px; }
+body.mobile button.mini { font-size: 13px; padding: 6px 10px; min-height: 32px; }
+body.mobile button.link { min-height: 0; padding: 0; }
+button.link:disabled { color: var(--fg); cursor: default; text-decoration: none; }

@@ -10,7 +10,7 @@
            xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
            xsi:type="MailApp">
   <Id>5db5d2a9-f5a5-4e6c-877e-31c8da3f5517</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>kevin</ProviderName>
   <DefaultLocale>zh-TW</DefaultLocale>
   <DisplayName DefaultValue="信件追蹤"/>
@@ -128,10 +128,41 @@
               </OfficeTab>
             </ExtensionPoint>
           </DesktopFormFactor>
+          <MobileFormFactor>
+            <ExtensionPoint xsi:type="MobileMessageReadCommandSurface">
+              <Group id="mailTrackerMobileGroup">
+                <Label resid="GroupLabel"/>
+                <Control xsi:type="MobileButton" id="mailTrackerMobileOpenPane">
+                  <Label resid="PaneButton.Label"/>
+                  <Icon xsi:type="bt:MobileIconList">
+                    <bt:Image size="25" scale="1" resid="Icon.25x25"/>
+                    <bt:Image size="25" scale="2" resid="Icon.50x50"/>
+                    <bt:Image size="25" scale="3" resid="Icon.75x75"/>
+                    <bt:Image size="32" scale="1" resid="Icon.32x32"/>
+                    <bt:Image size="32" scale="2" resid="Icon.64x64"/>
+                    <bt:Image size="32" scale="3" resid="Icon.96x96"/>
+                    <bt:Image size="48" scale="1" resid="Icon.48x48"/>
+                    <bt:Image size="48" scale="2" resid="Icon.96x96"/>
+                    <bt:Image size="48" scale="3" resid="Icon.144x144"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </ExtensionPoint>
+          </MobileFormFactor>
         </Host>
       </Hosts>
       <Resources>
         <bt:Images>
+          <bt:Image id="Icon.25x25" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-25.png"/>
+          <bt:Image id="Icon.48x48" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-48.png"/>
+          <bt:Image id="Icon.50x50" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-50.png"/>
+          <bt:Image id="Icon.64x64" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-64.png"/>
+          <bt:Image id="Icon.75x75" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-75.png"/>
+          <bt:Image id="Icon.96x96" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-96.png"/>
+          <bt:Image id="Icon.144x144" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-144.png"/>
           <bt:Image id="Icon.16x16" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-16.png"/>
           <bt:Image id="Icon.32x32" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-32.png"/>
           <bt:Image id="Icon.80x80" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-80.png"/>
