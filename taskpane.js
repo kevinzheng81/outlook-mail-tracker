@@ -470,9 +470,13 @@
   var AUTO_INTERVAL = 10 * 60000; // 面板開著時每 10 分鐘檢查一次
   var auto = { state: "idle", last: 0, msg: "", pcaPromise: null, busy: false };
 
+  var PERSONAL_DOMAINS = /@(outlook|hotmail|live|msn)\.[a-z.]+$/i;
+  /** 個人帳號用 personalClientId，公司帳號用 clientId（沒填就用另一個） */
   function autoClientId() {
-    var c = window.MAILTRACKER_CONFIG;
-    return c && c.clientId ? String(c.clientId).trim() : "";
+    var c = window.MAILTRACKER_CONFIG || {};
+    var work = String(c.clientId || "").trim(), personal = String(c.personalClientId || "").trim();
+    var isPersonal = PERSONAL_DOMAINS.test(myAddress());
+    return (isPersonal ? (personal || work) : (work || personal));
   }
   function autoSupported() {
     try {

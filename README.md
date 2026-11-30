@@ -118,7 +118,7 @@ Office 增益集只有在面板打開時才會執行，不能在背景跳通知�
   2. 名稱：`信件追蹤`；支援的帳戶類型：**任何組織目錄中的帳戶及個人 Microsoft 帳戶**。
   3. 重新導向 URI：平台選 **單頁應用程式 (SPA)**，填 `brk-multihub://kevinzheng81.github.io`，按 **註冊**。
   4. 左邊 **API 權限** → **新增權限** → **Microsoft Graph** → **委派的權限** → 勾 **Mail.ReadBasic** → 新增。
-  5. 回到 **概觀**，複製 **應用程式 (用戶端) 識別碼**，填到 `config.js` 的 `clientId` 後推上 GitHub。
+  5. 回到 **概觀**，複製 **應用程式 (用戶端) 識別碼**，填到 `config.js`（公司帳號填 `clientId`，個人 outlook.com／hotmail 帳號填 `personalClientId`）後推上 GitHub。
   - 不需要重新安裝 manifest.xml。公司若禁止一般使用者授權第三方應用程式，第一次授權時會顯示「需要系統管理員核准」，請 IT 對這個應用程式按「代表組織同意」。
 - **還原到 v1.4：** `v1.4-stable` 分支保留了加入自動檢查之前的版本，作法同下。
 - **還原到 v1.3（加入手機支援前的版本）：** `v1.3-stable` 分支保留了那個版本。
