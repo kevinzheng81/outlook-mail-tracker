@@ -19,6 +19,8 @@
  * v1.3：每封信可以自訂提醒（不提醒／N 天後／指定日期）。
  * v1.4：支援手機版 Outlook（iOS / Android）。手機上不支援的功能（開啟其他信件、加到行事曆）會自動隱藏。
  * v1.5：打開面板時，透過 Microsoft Graph 自動檢查「等待回覆」的信有沒有新回覆（需在 config.js 設定 clientId）。
+ * v1.6：追蹤中的信會加上 Outlook 分類（追蹤:等待回覆／追蹤:對方已回覆／追蹤:已完成），
+ *       搭配 Power Automate 流程可在背景偵測回覆並推播提醒；流程改了分類，面板打開該信時會同步狀態。
  */
 (function () {
   "use strict";
@@ -276,6 +278,7 @@
       acts.appendChild(btn("＋ 加入追蹤（" + state.days + " 天後提醒）", "primary", function () { track(cur).then(renderAll).catch(function () {}); }));
       acts.appendChild(btn("只追蹤，不提醒", "", function () { track(cur, 0).then(renderAll).catch(function () {}); }));
       showItemNotice("");
+      syncItemCategory(null);
       return;
     }
     $("curStatus").textContent = statusText(e);
@@ -287,6 +290,86 @@
     if (e.st !== "w") acts.appendChild(btn("重新等待回覆", "", function () { setStatus(e.id, "w").then(renderAll); }));
     acts.appendChild(btn("取消追蹤", "", function () { removeItem(e.id).then(renderAll); }));
     acts.parentNode.insertBefore(noteBlock(e), acts.nextSibling);
+    syncItemCategory(e);
+  }
+
+  // ---------- Outlook 分類（給 Power Automate 用） ----------
+  // 追蹤狀態會同步成這封信的 Outlook 分類，Power Automate 流程靠「追蹤:等待回覆」分類找出要監看的對話串，
+  // 收到回覆時流程把分類改成「追蹤:對方已回覆」並推播通知；之後在面板中打開這封信，狀態就會跟著更新。
+  var CAT = { w: "追蹤:等待回覆", r: "追蹤:對方已回覆", d: "追蹤:已完成" };
+  var ALL_CATS = [CAT.w, CAT.r, CAT.d];
+  var catState = { ready: null, itemId: null, cats: null };
+
+  function catsSupported() {
+    try {
+      var mb = Office.context.mailbox;
+      return Office.context.requirements.isSetSupported("Mailbox", "1.8") &&
+        !!(mb.item && mb.item.categories && mb.masterCategories);
+    } catch (e) { return false; }
+  }
+  function asyncP(fn) {
+    return new Promise(function (resolve, reject) {
+      fn(function (r) { if (ok(r)) resolve(r.value); else reject(r.error || new Error("Office error")); });
+    });
+  }
+  function ensureMasterCategories() {
+    if (!catState.ready) {
+      var mc = Office.context.mailbox.masterCategories, C = Office.MailboxEnums.CategoryColor;
+      var colors = {};
+      colors[CAT.w] = C.Preset1;  // 橘色
+      colors[CAT.r] = C.Preset4;  // 綠色
+      colors[CAT.d] = C.Preset12; // 灰色
+      catState.ready = asyncP(function (cb) { mc.getAsync(cb); }).then(function (list) {
+        var have = (list || []).map(function (c) { return c.displayName; });
+        var add = ALL_CATS.filter(function (n) { return have.indexOf(n) < 0; })
+          .map(function (n) { return { displayName: n, color: colors[n] }; });
+        if (add.length) return asyncP(function (cb) { mc.addAsync(add, cb); });
+      }).catch(function (err) { catState.ready = null; throw err; });
+    }
+    return catState.ready;
+  }
+  function readItemCategories() {
+    var it = Office.context.mailbox.item;
+    return asyncP(function (cb) { it.categories.getAsync(cb); }).then(function (list) {
+      return (list || []).map(function (c) { return c.displayName; });
+    });
+  }
+  /** 讓目前這封信的分類符合追蹤狀態（e 為 null 表示沒有追蹤 → 移除追蹤分類） */
+  function syncItemCategory(e) {
+    if (!catsSupported() || !state.cur || catState.itemId !== state.cur.id || !catState.cats) return;
+    var want = e ? CAT[e.st] : null;
+    var have = catState.cats.filter(function (n) { return ALL_CATS.indexOf(n) >= 0; });
+    if (want ? (have.length === 1 && have[0] === want) : have.length === 0) return;
+    var it = Office.context.mailbox.item;
+    var p = ensureMasterCategories();
+    if (have.length) p = p.then(function () { return asyncP(function (cb) { it.categories.removeAsync(have, cb); }); });
+    if (want) p = p.then(function () { return asyncP(function (cb) { it.categories.addAsync([want], cb); }); });
+    catState.cats = catState.cats.filter(function (n) { return ALL_CATS.indexOf(n) < 0; }).concat(want ? [want] : []);
+    p.catch(function (err) {
+      catState.cats = null;
+      try { console.error("[信件追蹤] 設定分類失敗", err); } catch (x) { /* 忽略 */ }
+      toast("無法設定信件分類：" + ((err && err.message) || err));
+    });
+  }
+  /** 打開一封信時讀取它的分類；若 Power Automate 已標成「對方已回覆」，就同步更新追蹤狀態 */
+  function loadItemCategories(cur) {
+    catState.itemId = cur ? cur.id : null;
+    catState.cats = null;
+    if (!cur || !catsSupported()) return Promise.resolve(null);
+    return readItemCategories().then(function (cats) {
+      if (!state.cur || state.cur.id !== cur.id) return null; // 已切換到別封信
+      catState.cats = cats;
+      var e = findById(cur.id);
+      if (e && e.st === "w" && cats.indexOf(CAT.r) >= 0) {
+        e.st = "r";
+        e.rAt = Date.now();
+        return saveData().then(function () { return e; });
+      }
+      return null;
+    }).catch(function (err) {
+      try { console.error("[信件追蹤] 讀取分類失敗", err); } catch (x) { /* 忽略 */ }
+      return null;
+    });
   }
 
   /** 提醒設定編輯器：顯示在 host 裡 */
@@ -602,6 +685,11 @@
   // ---------- 切換信件（面板釘選時） ----------
   function onItemChanged() {
     state.cur = readCurrent();
+    var cur = state.cur;
+    loadItemCategories(cur).then(function (e) {
+      if (e) toast("Power Automate 已偵測到回覆：「" + e.subj + "」已改為「對方已回覆」。");
+      if (state.cur === cur) renderAll();
+    });
     var hit = detectReply(state.cur);
     if (hit) {
       saveData().then(function () {

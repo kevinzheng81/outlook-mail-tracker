@@ -82,6 +82,10 @@
 
 所以在手機上看過信也沒關係，之後在電腦或手機打開面板都會自動補上。
 
+### 🔔 背景提醒（Power Automate，v1.6）
+想要**不開面板**也能在對方回覆時收到手機推播：追蹤中的信會自動加上 Outlook 分類（橘色「追蹤:等待回覆」、綠色「追蹤:對方已回覆」、灰色「追蹤:已完成」），再搭配一個 Power Automate 流程即可。
+設定步驟請看 👉 [docs/power-automate.md](docs/power-automate.md)（需公司 Microsoft 365 帳號；v1.6 起需重新安裝 manifest.xml）。
+
 ### 📅 加到行事曆
 在該信的提醒日早上 9 點開一個行事曆約會，按「儲存」後，**即使沒打開面板**，Outlook 也會準時跳出提醒。
 
@@ -110,7 +114,7 @@ Office 增益集只有在面板打開時才會執行，不能在背景跳通知�
 
 - 網站由 GitHub Pages 提供：`https://kevinzheng81.github.io/outlook-mail-tracker/`（Settings → Pages → main / root）。
 - 修改 `taskpane.js` / `taskpane.html` / `taskpane.css` 推上 `main` 後，**所有使用者**下次打開面板就會用新版，不用重新安裝。
-  - 改版時請把 `taskpane.html` 裡的 `?v=1.5` 版本號加一，避免舊版被快取。
+  - 改版時請把 `taskpane.html` 裡的 `?v=1.6` 版本號加一，避免舊版被快取。
 - 只有修改 `manifest.xml`（網址、按鈕名稱、權限）時，使用者才需要移除後重新安裝。
 - ⚠️ 這個 repo 若刪除、改名或改成 Private，所有人的增益集都會失效。
 - **啟用「自動檢查回覆」（只需做一次）：** 需要在 Microsoft Entra 註冊一個應用程式，並把用戶端識別碼填進 `config.js` 的 `clientId`。
@@ -120,6 +124,7 @@ Office 增益集只有在面板打開時才會執行，不能在背景跳通知�
   4. 左邊 **API 權限** → **新增權限** → **Microsoft Graph** → **委派的權限** → 勾 **Mail.ReadBasic** → 新增。
   5. 回到 **概觀**，複製 **應用程式 (用戶端) 識別碼**，填到 `config.js`（公司帳號填 `clientId`，個人 outlook.com／hotmail 帳號填 `personalClientId`）後推上 GitHub。
   - 不需要重新安裝 manifest.xml。公司若禁止一般使用者授權第三方應用程式，第一次授權時會顯示「需要系統管理員核准」，請 IT 對這個應用程式按「代表組織同意」。
+- **還原到 v1.5（加入分類／Power Automate 之前）：** `v1.5-stable` 分支。
 - **還原到 v1.4：** `v1.4-stable` 分支保留了加入自動檢查之前的版本，作法同下。
 - **還原到 v1.3（加入手機支援前的版本）：** `v1.3-stable` 分支保留了那個版本。
   1. 在 GitHub 打開 `v1.3-stable` 分支，確認內容。
