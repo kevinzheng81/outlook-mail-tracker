@@ -87,3 +87,5 @@ body.mobile button { font-size: 14px; padding: 8px 12px; min-height: 36px; }
 body.mobile button.mini { font-size: 13px; padding: 6px 10px; min-height: 32px; }
 body.mobile button.link { min-height: 0; padding: 0; }
 button.link:disabled { color: var(--fg); cursor: default; text-decoration: none; }
+/* 自動檢查回覆 */
+.autocheck { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin: -4px 0 8px; }

@@ -18,6 +18,7 @@
  * v1.2：每個追蹤項目可以輸入備註。
  * v1.3：每封信可以自訂提醒（不提醒／N 天後／指定日期）。
  * v1.4：支援手機版 Outlook（iOS / Android）。手機上不支援的功能（開啟其他信件、加到行事曆）會自動隱藏。
+ * v1.5：打開面板時，透過 Microsoft Graph 自動檢查「等待回覆」的信有沒有新回覆（需在 config.js 設定 clientId）。
  */
 (function () {
   "use strict";
@@ -459,7 +460,131 @@
       (over.length > 3 ? " 等" : "");
   }
 
-  function renderAll() { renderBanner(); renderCurrent(); renderList(); }
+  function renderAll() { renderBanner(); renderCurrent(); renderList(); renderAutoCheck(); }
+
+  // ---------- 自動檢查回覆（Microsoft Graph，電腦和手機都適用） ----------
+  // 原理：對每封「等待回覆」的信，用 conversationId 查同一個對話串裡的信，
+  // 若有「別人寄來、而且在開始追蹤之後才收到」的信，就改成「對方已回覆」。
+  // 只讀取信件標頭（寄件人、收到時間），權限為 Mail.ReadBasic，不讀信件內容。
+  var GRAPH = "https://graph.microsoft.com/v1.0";
+  var AUTO_INTERVAL = 10 * 60000; // 面板開著時每 10 分鐘檢查一次
+  var auto = { state: "idle", last: 0, msg: "", pcaPromise: null, busy: false };
+
+  function autoClientId() {
+    var c = window.MAILTRACKER_CONFIG;
+    return c && c.clientId ? String(c.clientId).trim() : "";
+  }
+  function autoSupported() {
+    try {
+      return !!(window.msal && msal.createNestablePublicClientApplication &&
+        Office.context.requirements.isSetSupported("NestedAppAuth", "1.1"));
+    } catch (e) { return false; }
+  }
+  function getGraphToken(interactive) {
+    if (!auto.pcaPromise) {
+      auto.pcaPromise = msal.createNestablePublicClientApplication({
+        auth: { clientId: autoClientId(), authority: "https://login.microsoftonline.com/common" }
+      });
+    }
+    var req = { scopes: ["Mail.ReadBasic"] };
+    return auto.pcaPromise.then(function (pca) {
+      return pca.acquireTokenSilent(req).catch(function (err) {
+        if (!interactive) { var e2 = new Error("needLogin"); e2.inner = err; throw e2; }
+        return pca.acquireTokenPopup(req);
+      });
+    }).then(function (r) { return r.accessToken; });
+  }
+  function graphGet(token, path) {
+    return fetch(GRAPH + path, { headers: { Authorization: "Bearer " + token } }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error("Graph " + r.status + " " + cut(t, 120)); });
+      return r.json();
+    });
+  }
+  /** 檢查一封等待回覆的信；有回覆就回傳最早那封回覆的時間（毫秒），沒有則回傳 0 */
+  function findReplyTime(token, e) {
+    var f = "conversationId eq '" + String(e.cid).replace(/'/g, "''") + "'";
+    return graphGet(token, "/me/messages?$filter=" + encodeURIComponent(f) +
+      "&$select=from,receivedDateTime,isDraft&$top=50").then(function (j) {
+      var me = myAddress(), best = 0;
+      (j.value || []).forEach(function (m) {
+        if (m.isDraft) return;
+        var addr = (m.from && m.from.emailAddress && m.from.emailAddress.address || "").toLowerCase();
+        if (!addr || addr === me) return;
+        var t = Date.parse(m.receivedDateTime);
+        if (t > e.start && (!best || t < best)) best = t;
+      });
+      return best;
+    });
+  }
+  function checkReplies(interactive) {
+    if (auto.busy || !autoClientId() || !autoSupported()) return Promise.resolve(0);
+    var waiting = state.list.filter(function (e) { return e.st === "w" && e.cid; });
+    auto.busy = true;
+    auto.state = "checking";
+    renderAutoCheck();
+    var found = [];
+    return getGraphToken(interactive).then(function (token) {
+      var i = 0;
+      function next() {
+        var chunk = waiting.slice(i, i + 4);
+        i += 4;
+        if (!chunk.length) return Promise.resolve();
+        return Promise.all(chunk.map(function (e) {
+          return findReplyTime(token, e).then(function (t) {
+            if (t && e.st === "w") { e.st = "r"; e.rAt = t; found.push(e); }
+          });
+        })).then(next);
+      }
+      return next();
+    }).then(function () {
+      auto.state = "ok";
+      auto.last = Date.now();
+      if (!found.length) return 0;
+      return saveData().then(function () {
+        toast("自動檢查：" + found.length + " 封信有新回覆，已改為「對方已回覆」：" +
+          found.slice(0, 3).map(function (e) { return "「" + cut(e.subj, 20) + "」"; }).join("、") +
+          (found.length > 3 ? " 等" : ""));
+        return found.length;
+      });
+    }).catch(function (err) {
+      if (err && err.message === "needLogin") { auto.state = "needLogin"; }
+      else { auto.state = "error"; auto.msg = (err && (err.errorMessage || err.message)) || String(err); }
+      return 0;
+    }).then(function (n) {
+      auto.busy = false;
+      renderAll();
+      return n;
+    });
+  }
+  function renderAutoCheck() {
+    var box = $("autoCheck");
+    if (!box) return;
+    box.innerHTML = "";
+    var text = document.createElement("span");
+    box.appendChild(text);
+    if (!autoClientId()) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!autoSupported()) { text.textContent = "🔄 自動檢查回覆：這個 Outlook 版本不支援。"; return; }
+    if (auto.state === "checking") { text.textContent = "🔄 正在檢查有沒有新回覆…"; return; }
+    if (auto.state === "needLogin") {
+      text.textContent = "🔄 自動檢查回覆需要授權一次：";
+      box.appendChild(btn("啟用", "mini primary", function () { checkReplies(true); }));
+      return;
+    }
+    if (auto.state === "error") {
+      text.textContent = "🔄 自動檢查失敗：" + cut(auto.msg, 100) + " ";
+      box.appendChild(btn("重試", "mini", function () { checkReplies(true); }));
+      return;
+    }
+    if (auto.state === "ok") {
+      var d = new Date(auto.last);
+      text.textContent = "🔄 已自動檢查回覆（" + d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2) + "） ";
+      box.appendChild(btn("立即檢查", "mini", function () { checkReplies(true); }));
+      return;
+    }
+    text.textContent = "🔄 自動檢查回覆 ";
+    box.appendChild(btn("立即檢查", "mini", function () { checkReplies(true); }));
+  }
 
   // ---------- 切換信件（面板釘選時） ----------
   function onItemChanged() {
@@ -533,6 +658,10 @@
     $("loading").hidden = true;
     $("app").hidden = false;
     onItemChanged();
+    if (autoClientId()) {
+      checkReplies(false);
+      setInterval(function () { checkReplies(false); }, AUTO_INTERVAL);
+    }
   }
 
   // 給測試用
