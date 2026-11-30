@@ -11,6 +11,10 @@
  *   start 開始追蹤的時間（毫秒）
  *   st    狀態 'w' 等待回覆 / 'r' 對方已回覆 / 'd' 已完成
  *   rAt   對方回覆時間    dAt  完成時間
+ *   note  自己輸入的備註（最多 200 字）
+ *
+ * v1.1：面板會直接顯示錯誤訊息，方便排查。
+ * v1.2：每個追蹤項目可以輸入備註。
  */
 (function () {
   "use strict";
@@ -21,6 +25,7 @@
   var MAX_BYTES = 30000; // roamingSettings 上限約 32KB，保留一點空間
   var DAY_MS = 86400000;
   var NOTICE_KEY = "mailTracker";
+  var NOTE_MAX = 200; // 備註字數上限（清單總容量有限）
 
   var state = { list: [], days: DEFAULT_DAYS, tab: "w", cur: null };
 
@@ -163,6 +168,13 @@
     state.list = state.list.filter(function (e) { return e.id !== id; });
     return saveData();
   }
+  function setNote(id, text) {
+    var e = findById(id);
+    if (!e) return Promise.resolve();
+    text = String(text || "").trim().slice(0, NOTE_MAX);
+    if (text) e.note = text; else delete e.note;
+    return saveData();
+  }
   function clearDone() {
     state.list = state.list.filter(function (e) { return e.st !== "d"; });
     return saveData();
@@ -198,6 +210,8 @@
   function renderCurrent() {
     var cur = state.cur, acts = $("curActions");
     acts.innerHTML = "";
+    var oldNote = $("currentCard").querySelector(".note");
+    if (oldNote) oldNote.remove();
     if (!cur) {
       $("curSubject").textContent = "請在信件清單中選取一封信";
       $("curWho").textContent = "";
@@ -219,6 +233,55 @@
     if (e.st !== "d") acts.appendChild(btn("✓ 完成", "", function () { setStatus(e.id, "d").then(renderAll); }));
     if (e.st !== "w") acts.appendChild(btn("重新等待回覆", "", function () { setStatus(e.id, "w").then(renderAll); }));
     acts.appendChild(btn("取消追蹤", "", function () { removeItem(e.id).then(renderAll); }));
+    acts.parentNode.insertBefore(noteBlock(e), acts.nextSibling);
+  }
+
+  /** 備註區塊：平常顯示備註文字，按「備註」按鈕可以編輯 */
+  function noteBlock(e) {
+    var wrap = document.createElement("div");
+    wrap.className = "note";
+    function view() {
+      wrap.innerHTML = "";
+      if (e.note) {
+        var p = document.createElement("div");
+        p.className = "note-text";
+        p.textContent = e.note;
+        p.title = "點一下修改備註";
+        p.addEventListener("click", edit);
+        wrap.appendChild(p);
+      } else {
+        wrap.appendChild(btn("＋ 新增備註", "mini ghost", edit));
+      }
+    }
+    function edit() {
+      wrap.innerHTML = "";
+      var ta = document.createElement("textarea");
+      ta.rows = 3;
+      ta.maxLength = NOTE_MAX;
+      ta.value = e.note || "";
+      ta.placeholder = "例如：12/2 已電話催過、等對方主管簽核…";
+      var cnt = document.createElement("span");
+      cnt.className = "muted small";
+      function upd() { cnt.textContent = ta.value.length + " / " + NOTE_MAX; }
+      function save() { setNote(e.id, ta.value).then(renderAll).catch(function () {}); }
+      ta.addEventListener("input", upd);
+      ta.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); save(); }
+        if (ev.key === "Escape") view();
+      });
+      upd();
+      var row = document.createElement("div");
+      row.className = "actions";
+      row.appendChild(btn("儲存", "mini primary", save));
+      row.appendChild(btn("取消", "mini", view));
+      if (e.note) row.appendChild(btn("刪除備註", "mini", function () { ta.value = ""; save(); }));
+      row.appendChild(cnt);
+      wrap.appendChild(ta);
+      wrap.appendChild(row);
+      ta.focus();
+    }
+    view();
+    return wrap;
   }
 
   function btn(text, cls, onClick) {
@@ -270,6 +333,7 @@
       if (e.st === "r") acts.appendChild(btn("再次等待", "mini", function () { setStatus(e.id, "w").then(renderAll); }));
       if (e.st !== "d") acts.appendChild(btn("✓ 完成", "mini", function () { setStatus(e.id, "d").then(renderAll); }));
       acts.appendChild(btn("刪除", "mini", function () { removeItem(e.id).then(renderAll); }));
+      li.insertBefore(noteBlock(e), acts);
       ul.appendChild(li);
     });
 
@@ -312,8 +376,30 @@
     }
   }
 
+  // ---------- 錯誤顯示（方便排查問題） ----------
+  function showFatal(msg) {
+    var l = document.getElementById("loading");
+    if (l) { l.hidden = false; l.className = "banner warn"; l.textContent = "信件追蹤發生錯誤：" + msg; }
+  }
+  window.addEventListener("error", function (ev) { showFatal(ev.message || String(ev.error)); });
+  window.addEventListener("unhandledrejection", function (ev) {
+    showFatal((ev.reason && ev.reason.message) || String(ev.reason));
+  });
+  var readyTimer = setTimeout(function () {
+    showFatal("Office 環境沒有在 10 秒內載入。請關掉面板重開；若還是一樣，請確認網路可以連到 appsforoffice.microsoft.com。");
+  }, 10000);
+
   // ---------- 啟動 ----------
-  Office.onReady(function () {
+  Office.onReady(function (info) {
+    clearTimeout(readyTimer);
+    if (!Office.context || !Office.context.mailbox) {
+      showFatal("這個頁面要在 Outlook 裡面開啟（目前不是在 Outlook 中）。");
+      return;
+    }
+    try { startApp(); } catch (e) { showFatal(e.message); }
+  });
+
+  function startApp() {
     loadData();
     document.querySelectorAll(".tab").forEach(function (t) {
       t.addEventListener("click", function () {
@@ -336,7 +422,7 @@
     $("loading").hidden = true;
     $("app").hidden = false;
     onItemChanged();
-  });
+  }
 
   // 給測試用
   if (typeof window !== "undefined") window.__mailTracker = { state: state, daysBetween: daysBetween };

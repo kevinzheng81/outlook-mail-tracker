@@ -60,3 +60,17 @@ button.mini { font-size: 12px; padding: 2px 7px; }
 .settings summary { cursor: pointer; color: var(--muted); }
 .settings label { display: block; margin: 8px 0; }
 .settings input { width: 56px; font: inherit; padding: 2px 4px; }
+/* 備註 */
+.note { margin: 4px 0; }
+.note-text {
+  white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.45;
+  background: var(--warn-bg); color: var(--warn-fg); border-radius: 4px; padding: 5px 8px; cursor: pointer;
+}
+.note-text::before { content: "📝 "; }
+.note textarea {
+  width: 100%; font: inherit; font-size: 13px; padding: 5px 6px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg);
+}
+.note textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.actions .small { align-self: center; }
+button.ghost { border-style: dashed; color: var(--muted); }
