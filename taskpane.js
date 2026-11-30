@@ -12,9 +12,11 @@
  *   st    狀態 'w' 等待回覆 / 'r' 對方已回覆 / 'd' 已完成
  *   rAt   對方回覆時間    dAt  完成時間
  *   note  自己輸入的備註（最多 200 字）
+ *   rm    提醒設定：沒有 = 用預設天數；0 = 不提醒；數字 N = 開始追蹤後 N 天；"2026-12-31" = 指定日期
  *
  * v1.1：面板會直接顯示錯誤訊息，方便排查。
  * v1.2：每個追蹤項目可以輸入備註。
+ * v1.3：每封信可以自訂提醒（不提醒／N 天後／指定日期）。
  */
 (function () {
   "use strict";
@@ -141,24 +143,59 @@
     if (msg) toast._timer = setTimeout(function () { t.hidden = true; }, 8000);
   }
 
-  // ---------- 動作 ----------
-  function track(cur) {
-    var e = findById(cur.id);
-    if (e) { e.st = "w"; e.start = Date.now(); delete e.rAt; delete e.dAt; }
-    else {
-      state.list.push({
-        id: cur.id, cid: cur.cid, subj: cut(cur.subj, 80), who: cut(cur.who, 40),
-        dir: cur.dir, start: Date.now(), st: "w"
-      });
+  // ---------- 提醒日計算 ----------
+  /** 回傳提醒日（毫秒，當天 0 點）；不提醒則回傳 null */
+  function dueAt(e) {
+    if (e.rm === 0) return null;
+    if (typeof e.rm === "string") {
+      var p = e.rm.split("-");
+      return new Date(+p[0], +p[1] - 1, +p[2]).getTime();
     }
+    var n = typeof e.rm === "number" && e.rm > 0 ? e.rm : state.days;
+    var d = new Date(dayStart(e.start));
+    d.setDate(d.getDate() + n);
+    return d.getTime();
+  }
+  function isOverdue(e, now) {
+    var d = dueAt(e);
+    return e.st === "w" && d !== null && dayStart(now || Date.now()) >= dayStart(d);
+  }
+  function remindText(e) {
+    var d = dueAt(e);
+    if (d === null) return "不提醒";
+    var left = daysBetween(Date.now(), d);
+    var src = (e.rm === undefined) ? "（預設 " + state.days + " 天）" : "";
+    if (left > 0) return "提醒日 " + fmtDate(d) + "，還有 " + left + " 天" + src;
+    if (left === 0) return "今天是提醒日 " + fmtDate(d) + src;
+    return "已過提醒日 " + fmtDate(d) + "（" + (-left) + " 天前）";
+  }
+  function toISODate(t) {
+    var d = new Date(t);
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+
+  // ---------- 動作 ----------
+  /** rm 省略 = 用預設天數；0 = 不提醒 */
+  function track(cur, rm) {
+    var e = findById(cur.id);
+    if (!e) {
+      e = { id: cur.id, cid: cur.cid, subj: cut(cur.subj, 80), who: cut(cur.who, 40), dir: cur.dir };
+      state.list.push(e);
+    }
+    e.st = "w"; e.start = Date.now(); delete e.rAt; delete e.dAt;
+    if (rm === undefined) delete e.rm; else e.rm = rm;
     return saveData().then(function () {
-      toast("已加入追蹤。超過 " + state.days + " 天沒回覆，打開這個面板時會提醒你。");
+      toast(rm === 0 ? "已加入追蹤（不提醒）。"
+        : "已加入追蹤，" + remindText(e) + "。要改日期請按「⏰ 改提醒」。");
     });
   }
   function setStatus(id, st) {
     var e = findById(id);
     if (!e) return Promise.resolve();
-    if (st === "w") { e.start = Date.now(); delete e.rAt; delete e.dAt; }
+    if (st === "w") {
+      e.start = Date.now(); delete e.rAt; delete e.dAt;
+      if (typeof e.rm === "string" && dayStart(dueAt(e)) < dayStart(Date.now())) delete e.rm; // 舊的指定日期已過，改回預設
+    }
     if (st === "r") e.rAt = Date.now();
     if (st === "d") e.dAt = Date.now();
     e.st = st;
@@ -175,6 +212,12 @@
     if (text) e.note = text; else delete e.note;
     return saveData();
   }
+  function setReminder(id, rm) {
+    var e = findById(id);
+    if (!e) return Promise.resolve();
+    if (rm === undefined) delete e.rm; else e.rm = rm;
+    return saveData();
+  }
   function clearDone() {
     state.list = state.list.filter(function (e) { return e.st !== "d"; });
     return saveData();
@@ -185,7 +228,9 @@
   }
   /** 開一個新的行事曆約會表單，時間 = 開始追蹤 + N 天 早上 9 點；按「儲存」後 Outlook 會準時跳提醒 */
   function addCalendarReminder(e) {
-    var d = new Date(dayStart(e.start) + state.days * DAY_MS);
+    var due = dueAt(e);
+    if (due === null) { toast("這封信設定為不提醒。"); return; }
+    var d = new Date(due);
     d.setHours(9, 0, 0, 0);
     if (d.getTime() < Date.now()) { d = new Date(Date.now() + 15 * 60000); }
     try {
@@ -202,7 +247,7 @@
   // ---------- 畫面 ----------
   function statusText(e) {
     var now = Date.now();
-    if (e.st === "w") return "等待回覆中，已經過 " + daysBetween(e.start, now) + " 天";
+    if (e.st === "w") return "等待回覆中，已經過 " + daysBetween(e.start, now) + " 天 · ⏰ " + remindText(e);
     if (e.st === "r") return "對方已回覆（等了 " + daysBetween(e.start, e.rAt || now) + " 天）";
     return "已完成（" + fmtDate(e.dAt || now) + "）";
   }
@@ -210,6 +255,8 @@
   function renderCurrent() {
     var cur = state.cur, acts = $("curActions");
     acts.innerHTML = "";
+    var curHost = $("curEditor");
+    curHost.innerHTML = "";
     var oldNote = $("currentCard").querySelector(".note");
     if (oldNote) oldNote.remove();
     if (!cur) {
@@ -223,17 +270,59 @@
     var e = findById(cur.id);
     if (!e) {
       $("curStatus").textContent = "尚未追蹤";
-      acts.appendChild(btn("＋ 加入追蹤（等待回覆）", "primary", function () { track(cur).then(renderAll); }));
+      acts.appendChild(btn("＋ 加入追蹤（" + state.days + " 天後提醒）", "primary", function () { track(cur).then(renderAll).catch(function () {}); }));
+      acts.appendChild(btn("只追蹤，不提醒", "", function () { track(cur, 0).then(renderAll).catch(function () {}); }));
       showItemNotice("");
       return;
     }
     $("curStatus").textContent = statusText(e);
+    $("curStatus").classList.toggle("overdue", isOverdue(e));
     showItemNotice("信件追蹤：" + statusText(e));
+    if (e.st === "w") acts.appendChild(btn("⏰ 改提醒", "", function () { reminderEditor(e, curHost); }));
     if (e.st !== "r") acts.appendChild(btn("對方已回覆", "", function () { setStatus(e.id, "r").then(renderAll); }));
     if (e.st !== "d") acts.appendChild(btn("✓ 完成", "", function () { setStatus(e.id, "d").then(renderAll); }));
     if (e.st !== "w") acts.appendChild(btn("重新等待回覆", "", function () { setStatus(e.id, "w").then(renderAll); }));
     acts.appendChild(btn("取消追蹤", "", function () { removeItem(e.id).then(renderAll); }));
     acts.parentNode.insertBefore(noteBlock(e), acts.nextSibling);
+  }
+
+  /** 提醒設定編輯器：顯示在 host 裡 */
+  function reminderEditor(e, host) {
+    host.innerHTML = "";
+    var box = document.createElement("div");
+    box.className = "remind-editor";
+    var mode = e.rm === 0 ? "none" : typeof e.rm === "string" ? "date" : typeof e.rm === "number" ? "days" : "default";
+    var due = dueAt(e);
+    box.innerHTML =
+      '<div class="small muted">這封信的提醒：</div>' +
+      '<label><input type="radio" name="rm" value="default"> 用預設（開始追蹤後 ' + state.days + ' 天）</label>' +
+      '<label><input type="radio" name="rm" value="days"> 開始追蹤後 <input class="js-days" type="number" min="1" max="365" step="1"> 天</label>' +
+      '<label><input type="radio" name="rm" value="date"> 指定日期 <input class="js-date" type="date"></label>' +
+      '<label><input type="radio" name="rm" value="none"> 不提醒（只追蹤）</label>';
+    box.querySelector('input[value="' + mode + '"]').checked = true;
+    var inDays = box.querySelector(".js-days"), inDate = box.querySelector(".js-date");
+    inDays.value = typeof e.rm === "number" && e.rm > 0 ? e.rm : state.days;
+    inDate.value = toISODate(due !== null ? due : Date.now() + state.days * DAY_MS);
+    inDate.min = toISODate(Date.now());
+    inDays.addEventListener("focus", function () { box.querySelector('input[value="days"]').checked = true; });
+    inDate.addEventListener("focus", function () { box.querySelector('input[value="date"]').checked = true; });
+    var row = document.createElement("div");
+    row.className = "actions";
+    row.appendChild(btn("儲存", "mini primary", function () {
+      var m = box.querySelector('input[name="rm"]:checked').value, rm;
+      if (m === "none") rm = 0;
+      else if (m === "days") {
+        rm = parseInt(inDays.value, 10);
+        if (!(rm > 0 && rm <= 365)) { toast("天數請填 1～365。"); return; }
+      } else if (m === "date") {
+        rm = inDate.value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(rm)) { toast("請選一個日期。"); return; }
+      }
+      setReminder(e.id, rm).then(renderAll).catch(function () {});
+    }));
+    row.appendChild(btn("取消", "mini", function () { host.innerHTML = ""; }));
+    box.appendChild(row);
+    host.appendChild(box);
   }
 
   /** 備註區塊：平常顯示備註文字，按「備註」按鈕可以編輯 */
@@ -298,7 +387,11 @@
       $("cnt-" + s).textContent = state.list.filter(function (e) { return e.st === s; }).length;
     });
     var items = state.list.filter(function (e) { return e.st === tab; });
-    if (tab === "w") items.sort(function (a, b) { return a.start - b.start; });           // 等最久的在最上面
+    if (tab === "w") items.sort(function (a, b) {   // 已到提醒日的在最上面，其次依提醒日先後，不提醒的放最後
+      var da = dueAt(a), db = dueAt(b);
+      da = da === null ? Infinity : da; db = db === null ? Infinity : db;
+      return (da - db) || (a.start - b.start);
+    });
     else if (tab === "r") items.sort(function (a, b) { return (b.rAt || 0) - (a.rAt || 0); });
     else items.sort(function (a, b) { return (b.dAt || 0) - (a.dAt || 0); });
 
@@ -310,7 +403,7 @@
       if (e.st === "w") {
         var n = daysBetween(e.start, now);
         days = n + " 天";
-        cls = n >= state.days ? "overdue" : "";
+        cls = isOverdue(e, now) ? "overdue" : "";
       } else if (e.st === "r") {
         days = "等了 " + daysBetween(e.start, e.rAt || now) + " 天";
         cls = "ok";
@@ -321,14 +414,18 @@
         '<div class="row-top"><button class="link js-open"></button>' +
         '<span class="days ' + cls + '">' + esc(days) + "</span></div>" +
         '<div class="row-meta">' + (e.dir === "out" ? "寄給 " : "來自 ") + esc(e.who) +
-        " · " + fmtDate(e.start) + " 開始追蹤</div>" +
+        " · " + fmtDate(e.start) + " 開始追蹤" +
+        (e.st === "w" ? '<br><span class="remind' + (isOverdue(e, now) ? " overdue" : "") + '">⏰ ' + esc(remindText(e)) + "</span>" : "") +
+        "</div>" +
+        '<div class="editor-host"></div>' +
         '<div class="actions"></div>';
       li.querySelector(".js-open").textContent = e.subj;
       li.querySelector(".js-open").addEventListener("click", function () { openMail(e.id); });
       var acts = li.querySelector(".actions");
       if (e.st === "w") {
         acts.appendChild(btn("對方已回覆", "mini", function () { setStatus(e.id, "r").then(renderAll); }));
-        acts.appendChild(btn("📅 設行事曆提醒", "mini", function () { addCalendarReminder(e); }));
+        acts.appendChild(btn("⏰ 改提醒", "mini", function () { reminderEditor(e, li.querySelector(".editor-host")); }));
+        if (dueAt(e) !== null) acts.appendChild(btn("📅 加到行事曆", "mini", function () { addCalendarReminder(e); }));
       }
       if (e.st === "r") acts.appendChild(btn("再次等待", "mini", function () { setStatus(e.id, "w").then(renderAll); }));
       if (e.st !== "d") acts.appendChild(btn("✓ 完成", "mini", function () { setStatus(e.id, "d").then(renderAll); }));
@@ -349,11 +446,11 @@
 
   function renderBanner() {
     var now = Date.now();
-    var over = state.list.filter(function (e) { return e.st === "w" && daysBetween(e.start, now) >= state.days; });
+    var over = state.list.filter(function (e) { return isOverdue(e, now); });
     var b = $("overdueBanner");
     if (!over.length) { b.hidden = true; return; }
     b.hidden = false;
-    b.innerHTML = "⏰ 有 <b>" + over.length + "</b> 封信已等待回覆超過 " + state.days + " 天：" +
+    b.innerHTML = "⏰ 有 <b>" + over.length + "</b> 封信已到提醒日還沒回覆：" +
       over.slice(0, 3).map(function (e) { return "「" + esc(cut(e.subj, 20)) + "」"; }).join("、") +
       (over.length > 3 ? " 等" : "");
   }

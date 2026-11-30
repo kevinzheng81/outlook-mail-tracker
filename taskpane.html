@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>信件追蹤</title>
-  <link rel="stylesheet" href="taskpane.css?v=1.2">
+  <link rel="stylesheet" href="taskpane.css?v=1.3">
   <!-- Office JavaScript API（微軟官方，必須從這個網址載入） -->
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-  <script src="taskpane.js?v=1.2" defer></script>
+  <script src="taskpane.js?v=1.3" defer></script>
 </head>
 <body>
   <div id="loading" class="muted pad">載入中…</div>
@@ -23,6 +23,7 @@
       <div id="curSubject" class="subject"></div>
       <div id="curWho" class="muted small"></div>
       <div id="curStatus" class="status-line"></div>
+      <div id="curEditor"></div>
       <div id="curActions" class="actions"></div>
     </section>
 
@@ -41,9 +42,10 @@
     <!-- 設定 -->
     <details class="settings">
       <summary>設定</summary>
-      <label>等待超過
-        <input id="remindDays" type="number" min="1" max="60" step="1"> 天未回覆就提醒我
+      <label>預設：開始追蹤後
+        <input id="remindDays" type="number" min="1" max="60" step="1"> 天提醒我
       </label>
+      <p class="muted small">每封信可以按「⏰ 改提醒」個別設定天數、指定日期或不提醒。</p>
       <p class="muted small">追蹤清單存在你的信箱帳號設定中（roaming settings），換電腦或用網頁版登入同一個帳號都看得到。</p>
     </details>
   </main>

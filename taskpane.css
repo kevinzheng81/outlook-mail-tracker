@@ -74,3 +74,10 @@ button.mini { font-size: 12px; padding: 2px 7px; }
 .note textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .actions .small { align-self: center; }
 button.ghost { border-style: dashed; color: var(--muted); }
+/* 提醒設定 */
+.remind { color: var(--muted); }
+.remind.overdue, .status-line.overdue { color: var(--danger); font-weight: 600; }
+.remind-editor { border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 6px 0; background: var(--bg); }
+.remind-editor label { display: block; margin: 4px 0; font-size: 13px; }
+.remind-editor input[type=number] { width: 56px; font: inherit; padding: 1px 4px; }
+.remind-editor input[type=date] { font: inherit; padding: 1px 4px; }
