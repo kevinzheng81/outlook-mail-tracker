@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  信件追蹤 Outlook 增益集的「資訊清單」(manifest)。
+  如果你的網址不是 https://kevinzheng81.github.io/outlook-mail-tracker
+  請把本檔中所有的 https://kevinzheng81.github.io/outlook-mail-tracker 換成你自己的網址。
+-->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
+           xsi:type="MailApp">
+  <Id>5db5d2a9-f5a5-4e6c-877e-31c8da3f5517</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>kevin</ProviderName>
+  <DefaultLocale>zh-TW</DefaultLocale>
+  <DisplayName DefaultValue="信件追蹤"/>
+  <Description DefaultValue="把收到或寄出的信加入追蹤清單，顯示等待回覆已經過幾天並提醒。"/>
+  <IconUrl DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-128.png"/>
+  <SupportUrl DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/"/>
+  <AppDomains>
+    <AppDomain>https://kevinzheng81.github.io</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Mailbox"/>
+  </Hosts>
+  <Requirements>
+    <Sets>
+      <Set Name="Mailbox" MinVersion="1.5"/>
+    </Sets>
+  </Requirements>
+  <FormSettings>
+    <Form xsi:type="ItemRead">
+      <DesktopSettings>
+        <SourceLocation DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/taskpane.html"/>
+        <RequestedHeight>250</RequestedHeight>
+      </DesktopSettings>
+    </Form>
+  </FormSettings>
+  <Permissions>ReadItem</Permissions>
+  <Rule xsi:type="RuleCollection" Mode="Or">
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Read"/>
+  </Rule>
+  <DisableEntityHighlighting>false</DisableEntityHighlighting>
+
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Requirements>
+      <bt:Sets DefaultMinVersion="1.5">
+        <bt:Set Name="Mailbox"/>
+      </bt:Sets>
+    </Requirements>
+    <Hosts>
+      <Host xsi:type="MailHost">
+        <DesktopFormFactor>
+          <ExtensionPoint xsi:type="MessageReadCommandSurface">
+            <OfficeTab id="TabDefault">
+              <Group id="mailTrackerGroup">
+                <Label resid="GroupLabel"/>
+                <Control xsi:type="Button" id="mailTrackerOpenPane">
+                  <Label resid="PaneButton.Label"/>
+                  <Supertip>
+                    <Title resid="PaneButton.Label"/>
+                    <Description resid="PaneButton.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16x16"/>
+                    <bt:Image size="32" resid="Icon.32x32"/>
+                    <bt:Image size="80" resid="Icon.80x80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16x16" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-16.png"/>
+        <bt:Image id="Icon.32x32" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-32.png"/>
+        <bt:Image id="Icon.80x80" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/taskpane.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GroupLabel" DefaultValue="信件追蹤"/>
+        <bt:String id="PaneButton.Label" DefaultValue="追蹤信件"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="PaneButton.Tooltip" DefaultValue="把這封信加入追蹤清單，並查看等待回覆的天數。"/>
+      </bt:LongStrings>
+    </Resources>
+
+    <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides/1.1" xsi:type="VersionOverridesV1_1">
+      <Requirements>
+        <bt:Sets DefaultMinVersion="1.5">
+          <bt:Set Name="Mailbox"/>
+        </bt:Sets>
+      </Requirements>
+      <Hosts>
+        <Host xsi:type="MailHost">
+          <DesktopFormFactor>
+            <ExtensionPoint xsi:type="MessageReadCommandSurface">
+              <OfficeTab id="TabDefault">
+                <Group id="mailTrackerGroup">
+                  <Label resid="GroupLabel"/>
+                  <Control xsi:type="Button" id="mailTrackerOpenPane">
+                    <Label resid="PaneButton.Label"/>
+                    <Supertip>
+                      <Title resid="PaneButton.Label"/>
+                      <Description resid="PaneButton.Tooltip"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="Icon.16x16"/>
+                      <bt:Image size="32" resid="Icon.32x32"/>
+                      <bt:Image size="80" resid="Icon.80x80"/>
+                    </Icon>
+                    <Action xsi:type="ShowTaskpane">
+                      <SourceLocation resid="Taskpane.Url"/>
+                      <SupportsPinning>true</SupportsPinning>
+                    </Action>
+                  </Control>
+                </Group>
+              </OfficeTab>
+            </ExtensionPoint>
+          </DesktopFormFactor>
+        </Host>
+      </Hosts>
+      <Resources>
+        <bt:Images>
+          <bt:Image id="Icon.16x16" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-16.png"/>
+          <bt:Image id="Icon.32x32" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-32.png"/>
+          <bt:Image id="Icon.80x80" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/assets/icon-80.png"/>
+        </bt:Images>
+        <bt:Urls>
+          <bt:Url id="Taskpane.Url" DefaultValue="https://kevinzheng81.github.io/outlook-mail-tracker/taskpane.html"/>
+        </bt:Urls>
+        <bt:ShortStrings>
+          <bt:String id="GroupLabel" DefaultValue="信件追蹤"/>
+          <bt:String id="PaneButton.Label" DefaultValue="追蹤信件"/>
+        </bt:ShortStrings>
+        <bt:LongStrings>
+          <bt:String id="PaneButton.Tooltip" DefaultValue="把這封信加入追蹤清單，並查看等待回覆的天數。"/>
+        </bt:LongStrings>
+      </Resources>
+    </VersionOverrides>
+  </VersionOverrides>
+</OfficeApp>
