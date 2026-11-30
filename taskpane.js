@@ -552,7 +552,16 @@
       });
     }).catch(function (err) {
       if (err && err.message === "needLogin") { auto.state = "needLogin"; }
-      else { auto.state = "error"; auto.msg = (err && (err.errorMessage || err.message)) || String(err); }
+      else {
+        auto.state = "error";
+        var inner = (err && err.inner) || err || {};
+        var parts = [inner.errorCode, inner.subError, inner.errorMessage || inner.message].filter(Boolean);
+        var id = autoClientId();
+        auto.msg = (parts.join(" / ") || String(err)) +
+          "（帳號：" + (PERSONAL_DOMAINS.test(myAddress()) ? "個人" : "公司") +
+          "，識別碼結尾 " + id.slice(-4) + "）";
+        try { console.error("[信件追蹤] 自動檢查失敗", err); } catch (e) { /* 忽略 */ }
+      }
       return 0;
     }).then(function (n) {
       auto.busy = false;
@@ -576,7 +585,7 @@
       return;
     }
     if (auto.state === "error") {
-      text.textContent = "🔄 自動檢查失敗：" + cut(auto.msg, 100) + " ";
+      text.textContent = "🔄 自動檢查失敗：" + cut(auto.msg, 300) + " ";
       box.appendChild(btn("重試", "mini", function () { checkReplies(true); }));
       return;
     }
