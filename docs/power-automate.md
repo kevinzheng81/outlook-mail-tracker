@@ -77,8 +77,9 @@
    - 點 **在進階模式中編輯**（Edit in advanced mode）。
    - 把框裡原本的內容全部刪掉，貼上下面**整行**（包含開頭的 `@`）：
      ```
-     @contains(item()?['categories'], '追蹤:等待回覆')
+     @or(contains(item()?['categories'], '追蹤:等待回覆'), contains(item()?['categories'], '追蹤:對方已回覆'))
      ```
+     （同時找「等待回覆」和「對方已回覆」的信，這樣對方回第二、第三封時，最新回覆的連結也會跟著更新。）
    - ⚠️ 如果在一般模式的左欄**直接打字**輸入 `item()?['categories']`，它會被當成普通文字，儲存時就會出現「作業 'Tracked' 的輸入參數含有無效的運算式」。
 
 ### 步驟 4：對每封追蹤中的信改分類
@@ -95,11 +96,11 @@
      items('EachTracked')?['id']
      ```
    - **方法**：`PATCH`
-   - **本文** (Body)：先輸入 `{"categories": ` ，接著用 **fx** 插入運算式：
+   - **本文** (Body)：欄位裡**不要打任何字**，直接用 **fx** 插入下面**整段**運算式（它會把分類改成「對方已回覆」，並把最新回覆的位置寫回原信，讓面板的標題連結能開到最新回覆）：
      ```
-     json(replace(string(items('EachTracked')?['categories']), '追蹤:等待回覆', '追蹤:對方已回覆'))
+     json(concat('{"categories":', replace(string(items('EachTracked')?['categories']), '追蹤:等待回覆', '追蹤:對方已回覆'), ',"singleValueExtendedProperties":[{"id":"String {00020329-0000-0000-C000-000000000046} Name cecp-5db5d2a9-f5a5-4e6c-877e-31c8da3f5517","value":"{\"lastReplyId\":\"', triggerOutputs()?['body/id'], '\",\"lastReplyAt\":\"', triggerOutputs()?['body/receivedDateTime'], '\"}"}]}'))
      ```
-     最後再輸入 `}` 。
+     > `cecp-5db5d2a9-…` 是這個增益集的 ID（在 manifest.xml 的 `<Id>`），不要改。
    - **內容類型** (Content-Type)：`application/json`
 
 ### 步驟 5（選用）：提醒通知
@@ -122,6 +123,13 @@
 
 ---
 
+## 已經建好流程的人：v1.8 要改兩個地方
+
+想讓面板的標題連結自動指到最新那封回覆，請打開流程「編輯」：
+1. **`Tracked`（篩選陣列）**：進階模式內容換成步驟 3 的新運算式（`@or(...)` 那一行）。
+2. **`UpdateCategory` 的本文 (Body)**：把欄位內容全部刪掉，改用 **fx** 插入步驟 4 的新運算式（`json(concat(...))` 那一段）。
+3. 儲存。之後對方回覆，原信會記住最新回覆；你在面板中點到原信時，標題連結就會更新。
+
 ## 疑難排解
 
 | 狀況 | 可能原因／處理方式 |
@@ -131,4 +139,5 @@
 | 流程有執行，但 `Tracked` 是空的 | 原本的信沒有「追蹤:等待回覆」分類：在面板開著時點一下那封信讓它補上分類，或重新按「加入追蹤」。 |
 | 加入追蹤時面板顯示「無法設定信件分類」 | 還沒重新安裝 v1.6 的 manifest.xml（需要新權限）。 |
 | 找不到「傳送 HTTP 要求」 | 公司可能停用了這個動作，或你用的是個人帳號；請洽 IT。 |
+| 執行紀錄 `UpdateCategory` 顯示 400，訊息提到 singleValueExtendedProperties 或 JSON | 本文的運算式沒有完整貼上（常見是少了結尾的 `'))`），請刪掉重新整段用 fx 插入。 |
 | 同一封信被提醒很多次 | 流程第一次偵測到回覆後就把分類改成「對方已回覆」，之後不會再提醒。若你按了「再次等待」，分類會改回等待回覆，流程會重新開始監看。 |

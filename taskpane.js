@@ -12,6 +12,7 @@
  *   st    狀態 'w' 等待回覆 / 'r' 對方已回覆 / 'd' 已完成
  *   rAt   對方回覆時間    dAt  完成時間
  *   note  自己輸入的備註（最多 200 字）
+ *   lid   最新一封回覆的 itemId（點標題會開這封）  lAt  最新回覆的時間
  *   rm    提醒設定：沒有 = 用預設天數；0 = 不提醒；數字 N = 開始追蹤後 N 天；"2026-12-31" = 指定日期
  *
  * v1.1：面板會直接顯示錯誤訊息，方便排查。
@@ -22,6 +23,8 @@
  * v1.6：追蹤中的信會加上 Outlook 分類（追蹤:等待回覆／追蹤:對方已回覆／追蹤:已完成），
  *       搭配 Power Automate 流程可在背景偵測回覆並推播提醒；流程改了分類，面板打開該信時會同步狀態。
  * v1.7：移除 Microsoft Graph 自動檢查（需要額外授權），改由 Power Automate 負責背景偵測。
+ * v1.8：偵測到回覆時記住最新那封回覆（lid / lAt），清單標題改開最新回覆，另有「原信」按鈕。
+ *       Power Automate 流程可把最新回覆的 id 寫進原信的增益集自訂屬性（lastReplyId），打開原信時同步。
  */
 (function () {
   "use strict";
@@ -115,14 +118,14 @@
   // 就把那封追蹤中的信自動改成「對方已回覆」。
   function detectReply(cur) {
     if (!cur || cur.dir !== "in" || !cur.cid) return null;
-    var hit = null;
+    var hit = null, changed = false;
     state.list.forEach(function (e) {
-      if (e.st === "w" && e.cid === cur.cid && e.id !== cur.id && cur.created > e.start) {
-        e.st = "r";
-        e.rAt = cur.created;
-        hit = e;
+      if ((e.st === "w" || e.st === "r") && e.cid === cur.cid && e.id !== cur.id && cur.created > e.start) {
+        if (!e.lAt || cur.created > e.lAt) { e.lid = cur.id; e.lAt = cur.created; changed = true; }
+        if (e.st === "w") { e.st = "r"; e.rAt = cur.created; hit = e; }
       }
     });
+    if (changed && !hit) saveData().then(renderList).catch(function () {}); // 只更新了最新回覆連結
     return hit;
   }
 
@@ -361,16 +364,41 @@
       if (!state.cur || state.cur.id !== cur.id) return null; // 已切換到別封信
       catState.cats = cats;
       var e = findById(cur.id);
-      if (e && e.st === "w" && cats.indexOf(CAT.r) >= 0) {
-        e.st = "r";
-        e.rAt = Date.now();
-        return saveData().then(function () { return e; });
-      }
-      return null;
+      return readLastReplyFromFlow(e).then(function (linkChanged) {
+        if (e && e.st === "w" && cats.indexOf(CAT.r) >= 0) {
+          e.st = "r";
+          e.rAt = e.lAt || Date.now();
+          return saveData().then(function () { return e; });
+        }
+        if (linkChanged) return saveData().then(function () { return null; });
+        return null;
+      });
     }).catch(function (err) {
       try { console.error("[信件追蹤] 讀取分類失敗", err); } catch (x) { /* 忽略 */ }
       return null;
     });
+  }
+
+  /**
+   * 讀取 Power Automate 寫進原信的「最新回覆」資訊（增益集自訂屬性 lastReplyId / lastReplyAt）。
+   * 流程拿到的是 REST 格式的 id，這裡轉成 Outlook 用的 EWS 格式。有更新回傳 true。
+   */
+  function readLastReplyFromFlow(e) {
+    var it = Office.context.mailbox.item;
+    if (!e || !it || !it.loadCustomPropertiesAsync) return Promise.resolve(false);
+    return asyncP(function (cb) { it.loadCustomPropertiesAsync(cb); }).then(function (props) {
+      var rid = props && props.get("lastReplyId");
+      if (!rid) return false;
+      var at = Date.parse(props.get("lastReplyAt") || "") || Date.now();
+      if (e.lAt && at <= e.lAt) return false;
+      var ewsId = rid;
+      try {
+        ewsId = Office.context.mailbox.convertToEwsId(rid, Office.MailboxEnums.RestVersion.v2_0);
+      } catch (x) { /* 已經是 EWS 格式或不支援轉換，直接使用 */ }
+      e.lid = ewsId;
+      e.lAt = at;
+      return true;
+    }).catch(function () { return false; });
   }
 
   /** 提醒設定編輯器：顯示在 host 裡 */
@@ -502,6 +530,7 @@
         '<span class="days ' + cls + '">' + esc(days) + "</span></div>" +
         '<div class="row-meta">' + (e.dir === "out" ? "寄給 " : "來自 ") + esc(e.who) +
         " · " + fmtDate(e.start) + " 開始追蹤" +
+        (e.lid ? " · 最新回覆 " + fmtDate(e.lAt) : "") +
         (e.st === "w" ? '<br><span class="remind' + (isOverdue(e, now) ? " overdue" : "") + '">⏰ ' + esc(remindText(e)) + "</span>" : "") +
         "</div>" +
         '<div class="editor-host"></div>' +
@@ -509,8 +538,13 @@
       var openBtn = li.querySelector(".js-open");
       openBtn.textContent = e.subj;
       if (IS_MOBILE) openBtn.disabled = true; // 手機版不支援從面板開啟其他信件
-      else openBtn.addEventListener("click", function () { openMail(e.id); });
+      else {
+        // 有回覆時，標題直接開最新那封回覆
+        openBtn.title = e.lid ? "開啟最新回覆" : "開啟這封信";
+        openBtn.addEventListener("click", function () { openMail(e.lid || e.id); });
+      }
       var acts = li.querySelector(".actions");
+      if (e.lid && !IS_MOBILE) acts.appendChild(btn("📨 原信", "mini", function () { openMail(e.id); }));
       if (e.st === "w") {
         acts.appendChild(btn("對方已回覆", "mini", function () { setStatus(e.id, "r").then(renderAll); }));
         acts.appendChild(btn("⏰ 改提醒", "mini", function () { reminderEditor(e, li.querySelector(".editor-host")); }));
