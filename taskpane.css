@@ -87,3 +87,14 @@ body.mobile button { font-size: 14px; padding: 8px 12px; min-height: 36px; }
 body.mobile button.mini { font-size: 13px; padding: 6px 10px; min-height: 32px; }
 body.mobile button.link { min-height: 0; padding: 0; }
 button.link:disabled { color: var(--fg); cursor: default; text-decoration: none; }
+/* 排序 */
+.sortbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
+.sortbar .sort-tip { flex-basis: 100%; }
+button.seg.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.move { display: inline-flex; gap: 2px; margin-right: 4px; }
+.move button { padding: 2px 6px; }
+button:disabled { opacity: .4; cursor: default; }
+button.link:disabled { opacity: 1; }
+li.draggable { cursor: grab; }
+li.dragging { opacity: .5; }
+li.drop-target { border-top: 2px solid var(--accent); }

@@ -13,6 +13,7 @@
  *   rAt   對方回覆時間    dAt  完成時間
  *   note  自己輸入的備註（最多 200 字）
  *   lid   最新一封回覆的 itemId（點標題會開這封）  lAt  最新回覆的時間
+ *   ord   自訂排序用的順序號碼（只在「自訂順序」模式使用）
  *   rm    提醒設定：沒有 = 用預設天數；0 = 不提醒；數字 N = 開始追蹤後 N 天；"2026-12-31" = 指定日期
  *
  * v1.1：面板會直接顯示錯誤訊息，方便排查。
@@ -23,6 +24,7 @@
  * v1.6：追蹤中的信會加上 Outlook 分類（追蹤:等待回覆／追蹤:對方已回覆／追蹤:已完成），
  *       搭配 Power Automate 流程可在背景偵測回覆並推播提醒；流程改了分類，面板打開該信時會同步狀態。
  * v1.7：移除 Microsoft Graph 自動檢查（需要額外授權），改由 Power Automate 負責背景偵測。
+ * v1.9：「等待回覆」可選排序：依提醒日（近的在前、不提醒在最後）或自訂順序（▲▼、置頂、拖曳）。
  * v1.8：偵測到回覆時記住最新那封回覆（lid / lAt），清單標題改開最新回覆，另有「原信」按鈕。
  *       Power Automate 流程可把最新回覆的 id 寫進原信的增益集自訂屬性（lastReplyId），打開原信時同步。
  */
@@ -31,6 +33,7 @@
 
   var KEY_LIST = "trackList";
   var KEY_DAYS = "remindDays";
+  var KEY_SORT = "sortMode"; // "auto" 依提醒日 / "manual" 自訂順序
   var DEFAULT_DAYS = 3;
   var MAX_BYTES = 30000; // roamingSettings 上限約 32KB，保留一點空間
   var DAY_MS = 86400000;
@@ -64,6 +67,7 @@
     state.list = Array.isArray(v) ? v : [];
     var d = parseInt(rs().get(KEY_DAYS), 10);
     state.days = d > 0 ? d : DEFAULT_DAYS;
+    state.sort = rs().get(KEY_SORT) === "manual" ? "manual" : "auto";
   }
   function saveData() {
     var size = JSON.stringify(state.list).length * 2; // 粗估（中文字可能占較多位元組）
@@ -73,6 +77,7 @@
     }
     rs().set(KEY_LIST, state.list);
     rs().set(KEY_DAYS, state.days);
+    rs().set(KEY_SORT, state.sort);
     return new Promise(function (resolve, reject) {
       rs().saveAsync(function (r) {
         if (ok(r)) resolve();
@@ -496,17 +501,77 @@
     return b;
   }
 
+  // ---------- 等待回覆的排序 ----------
+  /** 依提醒日：提醒日越近（含已過）越前面，不提醒的放最後；同一天依開始追蹤時間 */
+  function autoCompare(a, b) {
+    var da = dueAt(a), db = dueAt(b);
+    da = da === null ? Infinity : dayStart(da); db = db === null ? Infinity : dayStart(db);
+    return (da - db) || (a.start - b.start);
+  }
+  function waitingItems() { return state.list.filter(function (e) { return e.st === "w"; }); }
+  /** 自訂模式下，沒有順序號碼的（例如新加入的）依提醒日規則插在最後面 */
+  function ensureOrd() {
+    var items = waitingItems(), max = 0;
+    items.forEach(function (e) { if (typeof e.ord === "number" && e.ord > max) max = e.ord; });
+    items.filter(function (e) { return typeof e.ord !== "number"; }).sort(autoCompare)
+      .forEach(function (e) { e.ord = ++max; });
+  }
+  function sortWaiting(items) {
+    if (state.sort !== "manual") return items.sort(autoCompare);
+    ensureOrd();
+    return items.sort(function (a, b) { return (a.ord - b.ord) || autoCompare(a, b); });
+  }
+  /** 依目前畫面上的順序重新編號 1..n */
+  function renumber(ordered) { ordered.forEach(function (e, i) { e.ord = i + 1; }); }
+  function setSortMode(mode) {
+    if (mode === "manual" && state.sort !== "manual") renumber(waitingItems().sort(autoCompare)); // 從目前依提醒日的順序開始調整
+    state.sort = mode;
+    return saveData().then(renderList).catch(function () {});
+  }
+  function resetManualOrder() {
+    renumber(waitingItems().sort(autoCompare));
+    return saveData().then(renderList).catch(function () {});
+  }
+  /** 把 e 移到 index 位置（以目前畫面順序計算） */
+  function moveTo(e, index) {
+    var ordered = sortWaiting(waitingItems());
+    var from = ordered.indexOf(e);
+    if (from < 0) return;
+    index = Math.max(0, Math.min(ordered.length - 1, index));
+    if (index === from) return;
+    ordered.splice(from, 1);
+    ordered.splice(index, 0, e);
+    renumber(ordered);
+    saveData().then(renderList).catch(function () {});
+  }
+  function renderSortBar() {
+    var bar = $("sortBar");
+    bar.innerHTML = "";
+    bar.hidden = state.tab !== "w";
+    if (bar.hidden) return;
+    var label = document.createElement("span");
+    label.className = "muted small";
+    label.textContent = "排序：";
+    bar.appendChild(label);
+    bar.appendChild(btn("⏰ 依提醒日", "mini seg" + (state.sort === "auto" ? " on" : ""), function () { setSortMode("auto"); }));
+    bar.appendChild(btn("✋ 自訂順序", "mini seg" + (state.sort === "manual" ? " on" : ""), function () { setSortMode("manual"); }));
+    if (state.sort === "manual") {
+      bar.appendChild(btn("依提醒日重排", "mini ghost", resetManualOrder));
+      var tip = document.createElement("div");
+      tip.className = "muted small sort-tip";
+      tip.textContent = IS_MOBILE ? "用 ▲▼ 調整順序，⤒ 移到最上面。" : "用 ▲▼ 調整順序、⤒ 移到最上面，也可以直接拖曳。新加入的信會排在最後。";
+      bar.appendChild(tip);
+    }
+  }
+
   function renderList() {
+    renderSortBar();
     var now = Date.now(), tab = state.tab;
     ["w", "r", "d"].forEach(function (s) {
       $("cnt-" + s).textContent = state.list.filter(function (e) { return e.st === s; }).length;
     });
     var items = state.list.filter(function (e) { return e.st === tab; });
-    if (tab === "w") items.sort(function (a, b) {   // 已到提醒日的在最上面，其次依提醒日先後，不提醒的放最後
-      var da = dueAt(a), db = dueAt(b);
-      da = da === null ? Infinity : da; db = db === null ? Infinity : db;
-      return (da - db) || (a.start - b.start);
-    });
+    if (tab === "w") items = sortWaiting(items);
     else if (tab === "r") items.sort(function (a, b) { return (b.rAt || 0) - (a.rAt || 0); });
     else items.sort(function (a, b) { return (b.dAt || 0) - (a.dAt || 0); });
 
@@ -553,6 +618,30 @@
       if (e.st === "r") acts.appendChild(btn("再次等待", "mini", function () { setStatus(e.id, "w").then(renderAll); }));
       if (e.st !== "d") acts.appendChild(btn("✓ 完成", "mini", function () { setStatus(e.id, "d").then(renderAll); }));
       acts.appendChild(btn("刪除", "mini", function () { removeItem(e.id).then(renderAll); }));
+      if (tab === "w" && state.sort === "manual") {
+        var idx = items.indexOf(e);
+        var mv = document.createElement("span");
+        mv.className = "move";
+        var up = btn("▲", "mini", function () { moveTo(e, idx - 1); }); up.title = "往上移"; up.disabled = idx === 0;
+        var down = btn("▼", "mini", function () { moveTo(e, idx + 1); }); down.title = "往下移"; down.disabled = idx === items.length - 1;
+        var top = btn("⤒", "mini", function () { moveTo(e, 0); }); top.title = "移到最上面"; top.disabled = idx === 0;
+        mv.appendChild(up); mv.appendChild(down); mv.appendChild(top);
+        acts.insertBefore(mv, acts.firstChild);
+        if (!IS_MOBILE) {
+          li.draggable = true;
+          li.classList.add("draggable");
+          li.addEventListener("dragstart", function (ev) { ev.dataTransfer.setData("text/plain", e.id); li.classList.add("dragging"); });
+          li.addEventListener("dragend", function () { li.classList.remove("dragging"); });
+          li.addEventListener("dragover", function (ev) { ev.preventDefault(); li.classList.add("drop-target"); });
+          li.addEventListener("dragleave", function () { li.classList.remove("drop-target"); });
+          li.addEventListener("drop", function (ev) {
+            ev.preventDefault();
+            li.classList.remove("drop-target");
+            var dragged = findById(ev.dataTransfer.getData("text/plain"));
+            if (dragged && dragged !== e) moveTo(dragged, idx);
+          });
+        }
+      }
       li.insertBefore(noteBlock(e), acts);
       ul.appendChild(li);
     });
